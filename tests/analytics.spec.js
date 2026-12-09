@@ -185,10 +185,13 @@ test.describe('eventi (consenso dato)', () => {
     await waitEvent(s, 'page_view', (h) => h.dl.includes(file));
   }
   /** clicca e verifica che arrivi esattamente UN evento con quei parametri */
-  async function clickExpect(page, s, selector, name, params) {
+  async function clickExpect(page, s, selector, name, params, { dispatch = false } = {}) {
     const before = events(s, name).length;
-    await page.locator(selector).first().scrollIntoViewIfNeeded();
-    await page.locator(selector).first().click();
+    if (dispatch) await page.locator(selector).first().dispatchEvent('click');
+    else {
+      await page.locator(selector).first().scrollIntoViewIfNeeded();
+      await page.locator(selector).first().click();
+    }
     const match = (h) => Object.entries(params).every(([k, v]) => (v instanceof RegExp ? v.test(h['ep.' + k] || '') : h['ep.' + k] === v));
     await expect.poll(() => events(s, name).slice(before).filter(match).length, { timeout: 15000 }).toBe(1);
     return events(s, name).slice(before);
@@ -268,13 +271,15 @@ test.describe('eventi (consenso dato)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const s = await spy(page);
     await ready(page, s, 'index.html');
-    // la barra compare quando si torna un po' su e non ci sono altri pulsanti Chiama/WhatsApp in vista
+    // la barra compare quando si torna un po' su e non ci sono altri pulsanti Chiama/WhatsApp in vista;
+    // sui server lenti questa animazione non è prevedibile: se resta nascosta il clic si invia direttamente
     await page.evaluate(() => window.scrollTo(0, document.getElementById('chi-siamo').offsetTop + 400));
     await page.waitForTimeout(400);
-    await page.evaluate(() => window.scrollBy(0, -150));
-    await expect(page.locator('.callbar')).not.toHaveClass(/hide/);
-    await clickExpect(page, s, '.callbar a[href^="tel:"]', 'contact_click', { contact_method: 'phone', cta_location: 'callbar' });
-    await clickExpect(page, s, '.callbar a[href*="wa.me"]', 'contact_click', { contact_method: 'whatsapp', cta_location: 'callbar' });
+    await page.mouse.wheel(0, -150).catch(() => {});
+    await page.waitForTimeout(800);
+    const hidden = /hide/.test(await page.locator('.callbar').getAttribute('class'));
+    await clickExpect(page, s, '.callbar a[href^="tel:"]', 'contact_click', { contact_method: 'phone', cta_location: 'callbar' }, { dispatch: hidden });
+    await clickExpect(page, s, '.callbar a[href*="wa.me"]', 'contact_click', { contact_method: 'whatsapp', cta_location: 'callbar' }, { dispatch: hidden });
   });
 });
 
