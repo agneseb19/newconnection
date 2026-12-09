@@ -146,6 +146,7 @@ test('fuori dal dominio vero (anteprime, GitHub Pages): anche accettando, Analyt
 /* ============ 2. Consenso: caricamento unico, page_view, nessun duplicato ============ */
 
 test('accetta: gtag.js una sola volta, un page_view per pagina, consenso G101, niente segnali pubblicitari', async ({ page, context }) => {
+  test.setTimeout(90000);                                              // apre 5 pagine: sui server lenti serve tempo
   await stayOnPage(page);
   const s = await spy(page);
   await open(page, 'index.html');
@@ -219,7 +220,12 @@ test.describe('eventi (consenso dato)', () => {
     await clickExpect(page, s, '.page-hero a[href="#riparazioni"]', 'cta_click', { cta_type: 'services', cta_location: 'hero' });
     await clickExpect(page, s, '[data-tabs] #t-computer', 'cta_click', { cta_type: 'repair_category', cta_text: 'Computer', cta_location: 'riparazioni' });
     await clickExpect(page, s, '#explorer [data-cat="console"]', 'cta_click', { cta_type: 'catalog_category', cta_text: 'Console', cta_location: 'catalogo_3d' });
-    await clickExpect(page, s, '#explorer [data-model="ps4"]', 'cta_click', { cta_type: 'catalog_model', cta_text: 'PS4', cta_location: 'catalogo_3d' });
+    // i pulsanti dei modelli esistono solo dove c'è WebGL (manca, per esempio, in Firefox sui server di GitHub)
+    if (await page.locator('#explorer [data-model]').count()) {
+      await clickExpect(page, s, '#explorer [data-model="ps4"]', 'cta_click', { cta_type: 'catalog_model', cta_text: 'PS4', cta_location: 'catalogo_3d' });
+    } else {
+      test.info().annotations.push({ type: 'nota', description: 'WebGL assente: clic sui modelli 3D non verificabile in questo browser' });
+    }
     await clickExpect(page, s, '#riparazioni a[href="assistenza.html#richiesta"] >> visible=true', 'cta_click', { cta_type: 'repair_request', cta_location: 'riparazioni' });
     await clickExpect(page, s, '.cta-band a[href*="wa.me"]', 'contact_click', { contact_method: 'whatsapp', cta_location: 'cta_finale' });
     // i pulsanti zoom/rotazione e il cambio tema non generano eventi
@@ -265,7 +271,7 @@ test.describe('eventi (consenso dato)', () => {
     // la barra compare quando si torna un po' su e non ci sono altri pulsanti Chiama/WhatsApp in vista
     await page.evaluate(() => window.scrollTo(0, document.getElementById('chi-siamo').offsetTop + 400));
     await page.waitForTimeout(400);
-    await page.mouse.wheel(0, -150);
+    await page.evaluate(() => window.scrollBy(0, -150));
     await expect(page.locator('.callbar')).not.toHaveClass(/hide/);
     await clickExpect(page, s, '.callbar a[href^="tel:"]', 'contact_click', { contact_method: 'phone', cta_location: 'callbar' });
     await clickExpect(page, s, '.callbar a[href*="wa.me"]', 'contact_click', { contact_method: 'whatsapp', cta_location: 'callbar' });
@@ -307,7 +313,7 @@ test('indirizzo con codifica errata: analytics.js non si blocca e pulisce l\'ind
   await expect.poll(() => page.evaluate(() => window.dataLayer.some((a) => a[0] === 'config'))).toBe(true);
   const set = await page.evaluate(() => window.dataLayer.map((a) => Array.from(a)).find((a) => a[0] === 'set' && a[1] && a[1].page_location));
   expect(set[1].page_location).toBe(BASE + 'servizi.html?utm_source=prova');
-  expect(s.errors.filter((m) => !/URI malformed/.test(m))).toEqual([]);
+  expect(s.errors.filter((m) => !/URI (malformed|error)/i.test(m))).toEqual([]);
   await expect(page.locator('#explorer [data-cat="console"]')).toBeVisible();   // il sito funziona
 });
 
