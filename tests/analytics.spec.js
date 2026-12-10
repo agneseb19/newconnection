@@ -71,9 +71,11 @@ function instrument({ testHost, hosts, journal }) {
   if (window !== window.top) return;
   if (testHost) window.__ncAnalyticsTest = true;
 
-  // dove arriva ogni clic (per verificare che un clic «senza effetto» abbia colpito davvero il pulsante)
-  window.__ncTestClicks = [];
-  document.addEventListener('click', (e) => { window.__ncTestClicks.push(e.target); }, true);
+  // il clic ha colpito il pulsante voluto? Lo dice subito al test (vale anche se poi il sito lascia la pagina)
+  document.addEventListener('click', (e) => {
+    const hit = e.target instanceof Element && e.target.closest('[data-nc-test-target]');
+    if (hit && window.__ncTestClicked) window.__ncTestClicked(hit.getAttribute('data-nc-test-target'));
+  }, true);
 
   // il sito scorre in modo animato (scroll-behavior: smooth): lo scorrimento con cui Playwright porta
   // in vista un pulsante diventerebbe un'animazione e, su un computer carico, il clic partirebbe
@@ -133,7 +135,8 @@ async function fromMemory(route) {
 
 /** Prepara la pagina: registro degli invii ad Analytics, contatori di gtag.js, errori JS. */
 async function spy(page, { testHost = true } = {}) {
-  const s = { page, net: [], journal: [], gtag: [], gtm: [], errors: [] };
+  const s = { page, net: [], journal: [], gtag: [], gtm: [], errors: [], clicked: [] };
+  await page.exposeBinding('__ncTestClicked', (src, token) => { s.clicked.push(token); });
   await page.addInitScript(instrument, { testHost, hosts: GA_HOSTS.source, journal: JOURNAL });
   await page.route(/^https:\/\/([\w-]+\.)*(iubenda\.com|googletagmanager\.com)\//, fromMemory);
   await page.route(GA_HOSTS, async (route) => {                          // tutto il resto verso Google: bloccato e annotato
@@ -218,12 +221,15 @@ async function settle(locator) {
   });
 }
 /** Clic su un pulsante del sito, verificando che il clic sia arrivato proprio lì. */
-async function press(page, selector) {
+let clickToken = 0;
+async function press(page, selector, s) {
   const target = page.locator(selector).first();
+  const token = String(++clickToken);
   await settle(target);
-  const n = await page.evaluate(() => window.__ncTestClicks.length);
+  await target.evaluate((el, t) => el.setAttribute('data-nc-test-target', t), token);
   await target.click();
-  expect(await target.evaluate((el, n) => window.__ncTestClicks.slice(n).some((t) => el.contains(t)), n), 'clic arrivato su ' + selector).toBe(true);
+  await expect.poll(() => s.clicked.includes(token), { message: 'clic arrivato su ' + selector, timeout: 5000 }).toBe(true);
+  await target.evaluate((el) => el.removeAttribute('data-nc-test-target')).catch(() => {});   // la pagina può essere già cambiata
 }
 async function waitEvent(s, name, match, timeout = 15000) {
   await expect.poll(async () => (await events(s, name)).filter(match).length, { timeout }).toBeGreaterThan(0);
@@ -238,7 +244,7 @@ test('svuotamento: lasciando la pagina parte tutto ciò che GA aveva in coda (ba
   await open(page, 'index.html');
   await accept(page);
   await waitEvent(s, 'page_view', () => true);
-  await press(page, '.teardown a[href*="wa.me"]');
+  await press(page, '.teardown a[href*="wa.me"]', s);
   expect(await dlEvents(page)).toContain('contact_click');
   const after = await flush(s);                                        // subito, senza aspettare i 5 secondi di GA
   expect(named(after, 'contact_click')).toHaveLength(1);
@@ -270,9 +276,9 @@ test('rifiuto: nessuna richiesta né cookie, anche cambiando pagina e cliccando 
   await stayOnPage(page);
   const s = await spy(page);
   await open(page, 'index.html');
-  await press(page, '.teardown a[href*="wa.me"]');          // clic prima della scelta
+  await press(page, '.teardown a[href*="wa.me"]', s);          // clic prima della scelta
   await reject(page);
-  await press(page, '.teardown a[href*="wa.me"]');
+  await press(page, '.teardown a[href*="wa.me"]', s);
   expect(await dlEvents(page)).toEqual([]);
   for (const f of PAGES) {
     await open(page, f);
@@ -313,7 +319,7 @@ test('accetta: gtag.js una sola volta, un page_view per pagina, consenso G101, n
   await stayOnPage(page);
   const s = await spy(page);
   await open(page, 'index.html');
-  await press(page, '.teardown a[href*="wa.me"]');          // prima del consenso: non deve arrivare
+  await press(page, '.teardown a[href*="wa.me"]', s);          // prima del consenso: non deve arrivare
   await accept(page);
   await waitEvent(s, 'page_view', () => true);
   expect(s.gtag).toEqual([GTAG_URL]);
@@ -349,17 +355,20 @@ test.describe('eventi (consenso dato)', () => {
     if (await page.locator('.iubenda-cs-accept-btn').isVisible().catch(() => false)) await accept(page);
     else await decided(page);
     expect((await dataLayer(page)).filter((a) => a[0] === 'config')).toHaveLength(1);   // Analytics attivo
+    // gtag.js caricato e al lavoro (il page_view parte subito): solo da qui il flush può spedire i clic
+    await waitEvent(s, 'page_view', (h) => h.dl.includes(file));
   }
   const matches = (params) => (h) => Object.entries(params).every(([k, v]) => (v instanceof RegExp ? v.test(h['ep.' + k] || '') : h['ep.' + k] === v));
   /** clicca e verifica che il sito passi a gtag esattamente UN evento con quei parametri (subito, è sincrono);
    *  che GA lo spedisca davvero lo controlla sent() alla fine, per tutti i clic insieme */
-  async function clickExpect(page, s, selector, name, params) {
+  async function clickExpect(page, s, selector, name, params, { leavesPage = false } = {}) {
+    s.expected.push({ selector, name, params });
+    if (leavesPage) return press(page, selector, s);                   // il sito esce dalla pagina: lo verifica sent()
     const dlBefore = (await dataLayer(page)).length;
-    await press(page, selector);
+    await press(page, selector, s);
     const pushed = (await dataLayer(page)).slice(dlBefore).filter((a) => a[0] === 'event').map((a) => ({ en: a[1], ...a[2] }));
     const want = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v instanceof RegExp ? expect.stringMatching(v) : v]));
     expect(pushed, selector).toEqual([expect.objectContaining({ en: name, ...want })]);
-    s.expected.push({ selector, name, params });
   }
   /** Lascia la pagina (GA spedisce tutto) e controlla gli invii: un page_view e, per ogni clic,
    *  uno e un solo invio con quei parametri; nessun altro evento personalizzato. */
@@ -415,8 +424,8 @@ test.describe('eventi (consenso dato)', () => {
     await clickExpect(page, s, '.cta-band a[href*="wa.me"]', 'contact_click', { contact_method: 'whatsapp', cta_location: 'cta_finale' });
     // i pulsanti zoom/rotazione e il cambio tema non generano eventi
     const dlMark = (await dlEvents(page)).length;
-    await press(page, '#explorer [data-act="in"]');
-    await press(page, '.theme-btn');
+    await press(page, '#explorer [data-act="in"]', s);
+    await press(page, '.theme-btn', s);
     expect((await dlEvents(page)).slice(dlMark)).toEqual([]);
     await sent(s);                                                     // e niente in più arriva a Google
   });
@@ -434,15 +443,17 @@ test.describe('eventi (consenso dato)', () => {
   test('assistenza: modulo → generate_lead solo dopo la compilazione, senza dati personali', async ({ page }) => {
     const s = await spy(page);
     await ready(page, s, 'assistenza.html');
-    await press(page, '#repairForm button[type="submit"]');       // vuoto: niente lead
+    await press(page, '#repairForm button[type="submit"]', s);       // vuoto: niente lead
     await page.fill('#f-nome', 'Mario Testrossi');
     await page.fill('#f-tel', '3331234567');
     await page.fill('#f-msg', 'messaggio segreto di prova');
-    await press(page, '#repairForm button[type="submit"]');
+    await press(page, '#repairForm button[type="submit"]', s);
     await expect(page.locator('#sendChoice')).toBeVisible();
     expect(await dlEvents(page)).not.toContain('generate_lead');         // compilare e inviare il modulo non basta
     await clickExpect(page, s, '[data-send="whatsapp"]', 'generate_lead', { contact_method: 'whatsapp', cta_location: 'modulo_assistenza', cta_type: 'repair_request' });
-    await clickExpect(page, s, '[data-send="email"]', 'generate_lead', { contact_method: 'email', cta_location: 'modulo_assistenza' });
+    // il pulsante Email apre la posta con location.href = 'mailto:…': alcuni browser (WebKit su Linux)
+    // lasciano la pagina, quindi il suo evento si controlla solo tra gli invii, alla fine
+    await clickExpect(page, s, '[data-send="email"]', 'generate_lead', { contact_method: 'email', cta_location: 'modulo_assistenza' }, { leavesPage: true });
     await sent(s);                                                     // esattamente i due lead, nient'altro
     for (const secret of ['Testrossi', '3331234567', 'segreto']) expect(rawHits(s)).not.toContain(secret);
   });
@@ -525,7 +536,7 @@ test('revoca dal pannello preferenze: invii fermati, cookie _ga cancellati, null
   await open(page, 'index.html');
   await accept(page);
   await waitEvent(s, 'page_view', () => true);
-  await press(page, '.teardown a[href*="wa.me"]');
+  await press(page, '.teardown a[href*="wa.me"]', s);
   await waitEvent(s, 'contact_click', () => true);
   expect(await gaCookies(context)).not.toEqual([]);
 
@@ -534,8 +545,8 @@ test('revoca dal pannello preferenze: invii fermati, cookie _ga cancellati, null
   expect(await gaCookies(context)).toEqual([]);
 
   const dlMark = (await dlEvents(page)).length;
-  await press(page, '.teardown a[href*="wa.me"]');
-  await press(page, '.infobar a[href^="tel:"]');
+  await press(page, '.teardown a[href*="wa.me"]', s);
+  await press(page, '.infobar a[href^="tel:"]', s);
   expect((await dlEvents(page)).slice(dlMark)).toEqual([]);           // nessun evento passato a gtag
   const n = named(await hits(s), 'contact_click').length;
   expect(named(await flush(s), 'contact_click')).toHaveLength(n);     // e niente in coda che parta lasciando la pagina
@@ -560,7 +571,7 @@ test('nuovo consenso nella stessa pagina dopo la revoca: riprende senza ricarica
   expect(await page.evaluate((id) => window['ga-disable-' + id], GA_ID)).toBe(true);
   await setMeasurement(page, true);
   expect(await page.evaluate((id) => window['ga-disable-' + id], GA_ID)).toBe(false);
-  await press(page, '.teardown a[href*="wa.me"]');
+  await press(page, '.teardown a[href*="wa.me"]', s);
   await waitEvent(s, 'contact_click', () => true);
   expect(s.gtag).toHaveLength(1);
   expect(await page.locator('script[src*="googletagmanager.com/gtag/js"]').count()).toBe(1);
