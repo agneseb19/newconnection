@@ -3,7 +3,14 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "versiona": "node scripts/versiona.mjs",
+    "versioni:controlla": "node scripts/versiona.mjs --check",
+    "da-caricare": "node scripts/da-caricare.mjs",
+    "caricato": "node scripts/da-caricare.mjs --fatto",
+    "test:versioni": "node --test scripts/versiona.test.mjs",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

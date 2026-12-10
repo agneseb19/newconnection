@@ -66,10 +66,13 @@ const base = new URL('../', import.meta.url);
 const draco = new DRACOLoader().setDecoderPath(new URL('js/vendor/draco/', base).href);
 const loader = new GLTFLoader().setDRACOLoader(draco);
 const cache = {};
+/* @versioni-modelli: impronte dei file in assets/models, scritte da scripts/versiona.mjs (non modificare a mano) */
+const MODEL_V = {"iphone":"a628339ba9","macbook-new-connection":"9577034212","notebook-new-connection":"e087acba71"};
 export function loadGLB(name) {
   if (!cache[name]) {
     cache[name] = new Promise((res, rej) => {
-      loader.load(new URL('assets/models/' + name + '.glb', base).href, (g) => res(g.scene), undefined, rej);
+      const v = MODEL_V[name] ? '?v=' + MODEL_V[name] : '';
+      loader.load(new URL('assets/models/' + name + '.glb' + v, base).href, (g) => res(g.scene), undefined, rej);
     });
   }
   return cache[name].then((s) => s.clone(true));

@@ -1,0 +1,19 @@
+name: Versioni dei file (cache)
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+jobs:
+  versioni:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+    - name: Test dello script di versionamento
+      run: node --test scripts/versiona.test.mjs
+    - name: Tutte le versioni ?v= sono aggiornate
+      run: node scripts/versiona.mjs --check

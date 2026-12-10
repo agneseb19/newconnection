@@ -1,0 +1,25 @@
+#!/bin/sh
+# Prima di ogni push: blocca se un commit inviato ha versioni ?v= non aggiornate.
+command -v node >/dev/null 2>&1 || exit 0
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
+[ -f scripts/versiona.mjs ] || exit 0
+
+SITO='^([^/]+\.html?|css/.+|js/.+|assets/.+)$'
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue                # cancellazione di un ramo
+  case "$local_ref" in refs/tags/*) continue ;; esac   # i tag (es. "siteground") non si controllano
+  tmp=$(mktemp -d)
+  git ls-tree -r --name-only "$local_sha" | grep -E "$SITO" > "$tmp/.elenco"
+  # shellcheck disable=SC2046
+  git archive "$local_sha" $(cat "$tmp/.elenco") | tar -x -C "$tmp"
+  if ! out=$(node scripts/versiona.mjs --check --root="$tmp" 2>&1); then
+    printf "\n✗ Push fermato: versioni non aggiornate in %s\n%s\n" "$local_ref" "$out" >&2
+    printf "Esegui: npm run versiona, poi fai un commit e ripeti il push.\n\n" >&2
+    status=1
+  fi
+  rm -rf "$tmp"
+done
+exit $status
