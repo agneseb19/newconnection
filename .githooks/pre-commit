@@ -16,17 +16,17 @@ git ls-files | grep -E "$SITO" | git checkout-index --stdin --prefix="$tmp/" || 
 changed=$(node scripts/versiona.mjs --root="$tmp" 2>/dev/null) || { echo "pre-commit: errore nello script di versionamento" >&2; exit 1; }
 [ -z "$changed" ] && exit 0
 
+# prima si controlla tutto: se un file non si può aggiornare, non si tocca niente
 blocked=""
 for f in $changed; do
-  if git diff --quiet -- "$f"; then
-    cp "$tmp/$f" "$f" && git add -- "$f"
-  else
-    blocked="$blocked  $f\n"
-  fi
+  git diff --quiet -- "$f" || blocked="$blocked  $f\n"
 done
 if [ -n "$blocked" ]; then
   printf "\n✗ Commit fermato: questi file vanno riversionati ma hanno anche modifiche non aggiunte al commit:\n$blocked" >&2
   printf "Aggiungile (git add) oppure mettile da parte (git stash --keep-index) e ripeti il commit.\n\n" >&2
   exit 1
 fi
+for f in $changed; do
+  cp "$tmp/$f" "$f" && git add -- "$f" || exit 1
+done
 echo "✓ Versioni aggiornate e aggiunte al commit:" $changed >&2
