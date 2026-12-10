@@ -1,0 +1,41 @@
+# =========================================================
+# New Connection — cache del browser (SiteGround, Apache)
+# Funziona solo con "NGINX Direct Delivery" DISATTIVATO:
+# con Direct Delivery attivo nginx serve i file statici
+# senza leggere questo file.
+# =========================================================
+
+<IfModule mod_headers.c>
+  # Pagine HTML: il browser ricontrolla sempre (risposta 304 se non sono cambiate),
+  # così ogni aggiornamento del sito è visibile subito anche a chi l'ha già visitato.
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-cache, must-revalidate"
+    Header unset Expires
+  </FilesMatch>
+
+  # CSS, JavaScript e font: 1 anno.
+  # I file del sito sono richiamati con ?v=…: quando cambia il file cambia anche ?v=,
+  # e il browser scarica la versione nuova.
+  <FilesMatch "\.(css|js|mjs|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000"
+  </FilesMatch>
+
+  # Immagini: 30 giorni (i nomi non hanno versione).
+  <FilesMatch "\.(webp|avif|jpe?g|png|gif|svg|ico)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+
+  # Modelli 3D e decoder Draco: 7 giorni (i nomi non hanno versione).
+  <FilesMatch "\.(glb|wasm)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+
+  # robots.txt e sitemap.xml: 1 giorno.
+  <FilesMatch "^(robots\.txt|sitemap\.xml)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>
+
+# Tipi di file che il server non riconosce da solo
+AddType model/gltf-binary .glb
+AddType application/wasm .wasm
