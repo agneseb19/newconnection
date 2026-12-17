@@ -959,3 +959,23 @@ a.info-cell:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-col
 .form-privacy a{text-decoration:underline;text-underline-offset:3px}
 .credits a.sep::after{content:"·";display:inline-block;margin:0 .5em;text-decoration:none}
 .credits a{white-space:nowrap}
+
+/* Mappa "carica al clic" */
+.map-gate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:16px;padding:clamp(24px,4vw,48px);background:var(--bg-2)}
+.map-gate p{margin:0;max-width:34ch;font-size:clamp(16px,1.2vw,18px);line-height:1.55;color:var(--fg-2)}
+.map-gate .actions{display:flex;flex-wrap:wrap;gap:12px}
+.map-gate small{max-width:44ch;font-size:13px;line-height:1.5;color:var(--fg-2)}
+.map-gate small a{text-decoration:underline;text-underline-offset:3px}
+
+/* Pagine Privacy e Cookie */
+.legal{padding-bottom:clamp(80px,9vw,140px)}
+.legal-body{max-width:72ch}
+.legal-body h2{margin:clamp(32px,4vw,48px) 0 12px;font-size:clamp(22px,2vw,28px);line-height:1.2;font-weight:600}
+.legal-body p,.legal-body li{font-size:clamp(16px,1.1vw,17px);line-height:1.7;color:var(--fg-2)}
+.legal-body p{margin:0 0 14px}
+.legal-body ul{margin:0 0 14px;padding-left:1.2em}
+.legal-body li{margin-bottom:8px}
+.legal-body strong{color:var(--fg);font-weight:600}
+.legal-body a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.legal-body code{padding:2px 6px;border-radius:6px;background:var(--bg-2);font-size:.9em}
+.legal-date{font-size:14px!important;color:var(--fg-2)}

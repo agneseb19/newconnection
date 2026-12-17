@@ -28,4 +28,4 @@ Su SiteGround **NGINX Direct Delivery deve restare disattivato**: con Direct Del
 ## Test
 
 - `npm run test:versioni` — test dello script di versionamento.
-- `npx playwright test` — test del sito (Analytics, versionamento) su Chromium, Firefox, WebKit.
+- `npx playwright test` — test del sito (versionamento) su Chromium, Firefox, WebKit.

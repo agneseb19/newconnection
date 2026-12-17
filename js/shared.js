@@ -147,6 +147,19 @@
     if (parseInt(tr.getAttribute('data-day'), 10) === t.d) tr.classList.add('today');
   });
 
+  /* ----- Mappa di Google: si carica solo dopo il clic (nessun dato a Google prima) ----- */
+  $$('[data-map]').forEach(function (box) {
+    var btn = box.querySelector('[data-map-load]');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var f = document.createElement('iframe');
+      f.title = 'Mappa: New Connection, Via Molino San Giovanni 37, Valmontone';
+      f.referrerPolicy = 'no-referrer-when-downgrade';
+      f.src = box.getAttribute('data-map');
+      box.replaceChildren(f);
+    });
+  });
+
   /* ----- Dati del negozio (telefono, email, social) ----- */
   $$('[data-nc]').forEach(function (el) {
     var key = el.getAttribute('data-nc'), v = NC[key];
