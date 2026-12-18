@@ -33,7 +33,7 @@ Stile chiaro e arrotondato (vedi `DESIGN.md`). In home, nell'ordine (dall'11 nov
 - **Email:** quando Gianmarco attiva info@…, scrivila in `js/config.js` alla voce `email`: il pulsante "Email" del modulo si attiva da solo.
 - **Promo di apertura:** in `index.html` cerca `Promo riparazioni`, `Promo smartphone`, `Promo computer` e scrivi le offerte vere al posto di "Presto i dettagli".
 - **Recensioni:** copia 4–6 recensioni vere da Google in `js/reviews.js` (nome, stelle, testo, quando). Sul tuo computer (Go Live) vedi riquadri "Esempio" solo per l'impaginazione: online non compaiono mai. Il pulsante "Vedi tutte le recensioni su Google" usa il link `recensioniGoogle` in `js/config.js`: aggiornalo con la scheda Google di New Connection.
-- Orari: lun–ven 9:30–13 e 15:30–19:30, sabato 9:30–13 (in `js/config.js` e nei testi delle pagine).
+- Orari: lun–ven 9:30–13 e 16–19:30, sabato 9:30–13 (in `js/config.js` e nei testi delle pagine).
 - Dati societari nel footer: New Connection di G&L Srl, Via Casilina 67, P. IVA e C.F. 17088051002.
 - Vendita: iPhone sempre "usati / Open Box" (mai "ricondizionati"); ricondizionati solo i notebook.
 
